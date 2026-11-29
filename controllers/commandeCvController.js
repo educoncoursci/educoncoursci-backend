@@ -484,6 +484,37 @@ exports.payer = async (req, res) => {
 // ════════════════════════════════════════════════════════════
 //  GET /api/cv/commande/:id/pdf — réservé aux CV payés et validés
 // ════════════════════════════════════════════════════════════
+// Génère le PDF d'une commande (fichier temporaire) → { chemin, nomFichier }.
+// Utilisé par le téléchargement ET par l'envoi automatique par e-mail : un seul code, deux usages.
+async function produirePDF(c) {
+  if (c.produit_id === ID_SIMULATION) {
+    if (!c.resultat) { const e = new Error("Répondez d'abord aux questions pour obtenir votre rapport."); e.code = "SANS_RESULTAT"; throw e; }
+    const d = JSON.parse(c.donnees);
+    const base = String(d.nom || "rapport").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_]/g, "") || "rapport";
+    const chemin = await genererPDFTexte(rapportEntretien(c), `ENTRETIEN_${base}_${Date.now()}`, "lm", null, { data: d, modele: null, titre: "Rapport de simulation d'entretien" });
+    return { chemin, nomFichier: `Rapport_entretien_${base}.pdf` };
+  }
+  const donnees = JSON.parse(c.donnees);
+  const lettre = estLettre(c.produit_id) || estRedaction(c.produit_id);
+  const nom = String(donnees.nom || "document").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_]/g, "") || "document";
+  let chemin;
+  if (lettre) {
+    chemin = await genererPDFTexte(c.contenu, `DOC_${nom}_${Date.now()}`, "lm", null, { data: donnees, modele: null, titre: TYPES_REDACTION[c.produit_id]?.titre });
+  } else {
+    if (donnees.modele && MODELES_CV[donnees.modele]?.design) {
+      chemin = await genererCVDesign(donnees, c.contenu, obtenirModele(donnees.modele));
+    } else {
+      const base = obtenirModele(TYPES_CV[c.produit_id]?.modele) || obtenirModele("ats_classique_1");
+      const pal = PALETTES_DESIGN[donnees.palette];
+      // Présentation sobre : seule la couleur des titres et des filets change (mise en page inchangée)
+      const modele = pal ? { ...base, couleurs: { ...base.couleurs, primaire: pal.primaire, accent: pal.secondaire } } : base;
+      chemin = await genererCVStructure(donnees, c.contenu, modele);
+    }
+  }
+  const prefixe = c.produit_id.startsWith("cv-") ? "CV" : c.produit_id.startsWith("lm-") ? "LM" : estRedaction(c.produit_id) ? "DOC" : "CV";
+  return { chemin, nomFichier: `${prefixe}_${nom}.pdf` };
+}
+
 exports.telechargerPDF = async (req, res) => {
   let chemin = null;
   try {
@@ -492,34 +523,13 @@ exports.telechargerPDF = async (req, res) => {
     if (etatPaiement(c) !== "valide") {
       return res.status(402).json({ error: "Ce document sera téléchargeable après validation de votre paiement." });
     }
-    if (c.produit_id === ID_SIMULATION) {
-      if (!c.resultat) return res.status(409).json({ error: "Répondez d'abord aux questions pour obtenir votre rapport." });
-      const d = JSON.parse(c.donnees);
-      const base = String(d.nom || "rapport").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_]/g, "") || "rapport";
-      chemin = await genererPDFTexte(rapportEntretien(c), `ENTRETIEN_${base}_${Date.now()}`, "lm", null, { data: d, modele: null, titre: "Rapport de simulation d'entretien" });
-      return res.download(chemin, `Rapport_entretien_${base}.pdf`, (err) => {
-        supprimerFichier(chemin);
-        if (err && !res.headersSent) res.status(500).json({ error: "Erreur lors du téléchargement du PDF." });
-      });
+    let pdf;
+    try { pdf = await produirePDF(c); } catch (e) {
+      if (e.code === "SANS_RESULTAT") return res.status(409).json({ error: e.message });
+      throw e;
     }
-    const donnees = JSON.parse(c.donnees);
-    const lettre = estLettre(c.produit_id) || estRedaction(c.produit_id);
-    const nom = String(donnees.nom || "document").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_]/g, "") || "document";
-    if (lettre) {
-      chemin = await genererPDFTexte(c.contenu, `DOC_${nom}_${Date.now()}`, "lm", null, { data: donnees, modele: null, titre: TYPES_REDACTION[c.produit_id]?.titre });
-    } else {
-      if (donnees.modele && MODELES_CV[donnees.modele]?.design) {
-        chemin = await genererCVDesign(donnees, c.contenu, obtenirModele(donnees.modele));
-      } else {
-        const base = obtenirModele(TYPES_CV[c.produit_id]?.modele) || obtenirModele("ats_classique_1");
-        const pal = PALETTES_DESIGN[donnees.palette];
-        // Présentation sobre : seule la couleur des titres et des filets change (mise en page inchangée)
-        const modele = pal ? { ...base, couleurs: { ...base.couleurs, primaire: pal.primaire, accent: pal.secondaire } } : base;
-        chemin = await genererCVStructure(donnees, c.contenu, modele);
-      }
-    }
-    const prefixe = c.produit_id.startsWith("cv-") ? "CV" : c.produit_id.startsWith("lm-") ? "LM" : estRedaction(c.produit_id) ? "DOC" : "CV";
-    res.download(chemin, `${prefixe}_${nom}.pdf`, (err) => {
+    chemin = pdf.chemin;
+    res.download(chemin, pdf.nomFichier, (err) => {
       supprimerFichier(chemin);
       if (err && !res.headersSent) res.status(500).json({ error: "Erreur lors du téléchargement du PDF." });
     });
@@ -527,6 +537,81 @@ exports.telechargerPDF = async (req, res) => {
     console.error("Erreur PDF commande CV :", err.message);
     if (chemin) supprimerFichier(chemin);
     if (!res.headersSent) res.status(500).json({ error: "Erreur lors de la génération du PDF." });
+  }
+};
+
+// ════════════════════════════════════════════════════════════
+//  Envoi du/des document(s) payé(s) par e-mail, en pièce jointe PDF.
+//  Destinataire : l'e-mail saisi par le client au paiement (à défaut, celui du compte).
+//  Un pack = plusieurs documents : envoyés ensemble si la taille le permet (limite Brevo),
+//  sinon un e-mail par document. Ne lève jamais d'exception : renvoie un compte rendu.
+// ════════════════════════════════════════════════════════════
+const TAILLE_MAX_MAIL = 3.5 * 1024 * 1024; // marge sous la limite Brevo (4 Mo)
+
+async function livrerDocuments(transaction) {
+  const destinataire = String(transaction.email_client || transaction.email || "").trim();
+  const bilan = { envoye: false, destinataire, nb: 0, erreur: null };
+  const fichiers = [];
+  try {
+    if (!destinataire) throw new Error("Aucune adresse e-mail pour la livraison.");
+    const r = await query(`SELECT * FROM commandes_cv WHERE transaction_id = $1 ORDER BY id`, [transaction.id]);
+    if (!r.rows.length) throw new Error("Aucun document lié à ce paiement.");
+    const sansPdf = [];
+    for (const c of r.rows) {
+      try {
+        const pdf = await produirePDF(c);
+        fichiers.push({ nom: pdf.nomFichier, contenu: require("fs").readFileSync(pdf.chemin), chemin: pdf.chemin });
+      } catch (e) {
+        if (e.code === "SANS_RESULTAT") sansPdf.push(c); else throw e;
+      }
+    }
+    const ref = transaction.reference ? ` n° ${echapper(transaction.reference)}` : "";
+    const lien = `${process.env.FRONTEND_URL || ""}/cv-generator.html`;
+    const corps = (n) => `Bonjour,<br><br>Votre paiement est confirmé. ` +
+      (n ? `Votre document (commande${ref}) est en <strong>pièce jointe</strong> de ce message, au format PDF.` : `Votre commande${ref} est validée.`) +
+      (sansPdf.length ? `<br><br>Votre simulation d'entretien sera disponible dès que vous aurez répondu aux questions.` : "") +
+      `<br><br>Vous pouvez aussi le télécharger à tout moment depuis la page <a href="${lien}">CV et lettre</a> (rubrique « Mes documents »).` +
+      `<br><br>Merci pour votre confiance !<br>L'équipe ProInsertion CI`;
+    // Regroupement par taille
+    const lots = []; let lot = []; let taille = 0;
+    for (const f of fichiers) {
+      if (lot.length && taille + f.contenu.length > TAILLE_MAX_MAIL) { lots.push(lot); lot = []; taille = 0; }
+      lot.push(f); taille += f.contenu.length;
+    }
+    if (lot.length || !lots.length) lots.push(lot);
+    for (let k = 0; k < lots.length; k++) {
+      await Email.envoyer({
+        to: destinataire,
+        subject: lots.length > 1 ? `Votre document ProInsertion CI (${k + 1}/${lots.length})` : "Paiement confirmé — votre document ProInsertion CI",
+        text: corps(lots[k].length),
+        attachments: lots[k].map((f) => ({ nom: f.nom, contenu: f.contenu })),
+      });
+      bilan.nb += lots[k].length;
+    }
+    bilan.envoye = true;
+  } catch (err) {
+    bilan.erreur = err.message;
+    console.error("Livraison e-mail du document échouée :", err.message);
+  } finally {
+    for (const f of fichiers) { try { supprimerFichier(f.chemin); } catch (_) { /* déjà supprimé */ } }
+  }
+  return bilan;
+}
+exports.livrerDocuments = livrerDocuments;
+
+// POST /api/payment/renvoyer/:id (admin) — renvoie le(s) document(s) d'un paiement déjà validé
+exports.renvoyerDocuments = async (req, res) => {
+  try {
+    const transaction = await Transaction.findById(req.params.id);
+    if (!transaction) return res.status(404).json({ error: "Transaction introuvable." });
+    if (transaction.statut !== "validé") return res.status(409).json({ error: "Ce paiement n'est pas validé." });
+    const bilan = await livrerDocuments(transaction);
+    if (!bilan.envoye) return res.status(502).json({ error: `Envoi impossible : ${bilan.erreur}`, livraison: bilan });
+    Journal.enregistrer(req.user.id, req.user.nom, "renvoi", "transaction", transaction.id, `Document renvoyé à ${bilan.destinataire}`);
+    res.json({ message: `Document renvoyé à ${bilan.destinataire}.`, livraison: bilan });
+  } catch (err) {
+    console.error("Erreur renvoi document :", err.message);
+    res.status(500).json({ error: "Erreur lors du renvoi." });
   }
 };
 
@@ -541,13 +626,10 @@ exports.confirmerPaiementCv = async (req, res, transaction) => {
   require("../services/alertePaiement").notifierClient(transaction, true);
   Journal.enregistrer(req.user.id, req.user.nom, "validation", "transaction", transaction.id,
     `${transaction.email} — ${transaction.plan} (${transaction.montant} FCFA)`);
-  if (transaction.email) {
-    enSilence(Email.envoyer({
-      to: transaction.email,
-      subject: "Paiement confirmé — votre document est prêt",
-      text: `Bonjour,<br><br>Votre paiement est confirmé. Vous pouvez maintenant télécharger votre document en PDF depuis la page ` +
-            `<a href="${process.env.FRONTEND_URL || ""}/cv-generator.html">CV et lettre</a> (rubrique « Mes documents »).`,
-    }), "confirmation paiement CV");
-  }
-  res.json({ message: `Paiement validé pour ${transaction.email} — ${transaction.plan}. Aucun abonnement Premium activé.`, transaction: maj });
+  const livraison = await livrerDocuments(transaction);
+  res.json({
+    message: `Paiement validé pour ${transaction.email} — ${transaction.plan}. Aucun abonnement Premium activé. ` +
+      (livraison.envoye ? `Document envoyé par e-mail à ${livraison.destinataire}.` : `⚠️ L'e-mail n'a PAS pu être envoyé (${livraison.erreur}) : le client peut télécharger son document, ou utilisez « Renvoyer par e-mail ».`),
+    transaction: maj, livraison,
+  });
 };
