@@ -49,7 +49,7 @@ router.post(
       }
       const photoUrl = cloudinaryConfigure()
         ? (await envoyerVersCloudinary(req.file, { dossier: "photos", resourceType: "image" })).secure_url
-        : `/uploads/photos/${req.file.filename}`;
+        : `${req.protocol}://${req.get("host")}/uploads/photos/${req.file.filename}`; // adresse complète : le site (autre domaine) doit pouvoir afficher l'image
       const user = await User.setPhoto(req.params.id, photoUrl);
       res.json({ message: "Photo de profil mise à jour.", user });
     } catch (err) {

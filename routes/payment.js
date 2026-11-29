@@ -30,6 +30,9 @@ router.post("/valider/:id", auth, admin, ctrl.validerTransaction); // POST /api/
 // Admin : rejeter une transaction en attente
 router.post("/rejeter/:id", auth, admin, ctrl.rejeterTransaction); // POST /api/payment/rejeter/:id
 
+// Admin : renvoyer par e-mail le document d'un paiement déjà validé
+router.post("/renvoyer/:id", auth, admin, require("../controllers/commandeCvController").renvoyerDocuments); // POST /api/payment/renvoyer/:id
+
 // Admin : résilier un abonnement
 router.post("/resiliation", auth, admin, ctrl.resilier); // POST /api/payment/resiliation
 
