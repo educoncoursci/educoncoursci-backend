@@ -96,7 +96,7 @@ return `
 }
 
 // ── Envoi générique ──────────────────────────────────────────
-async function envoyer({ to, subject, html, text }) {
+async function envoyer({ to, subject, html, text, attachments }) {
 // Si BREVO_API_KEY n'est pas configurée, on simule TOUJOURS (peu
 // importe NODE_ENV) plutôt que de laisser la requête échouer — sans
 // ça, en production sans cette variable, l'envoi échouerait
@@ -129,6 +129,10 @@ body: JSON.stringify({
   subject,
   htmlContent: html || templateBase(subject, `<p>${text}</p>`),
   textContent: text || subject,
+  // Pièces jointes : [{ nom, contenu: Buffer }] → format Brevo { name, content (base64) }
+  ...(Array.isArray(attachments) && attachments.length
+    ? { attachment: attachments.map((f) => ({ name: f.nom, content: Buffer.from(f.contenu).toString("base64") })) }
+    : {}),
 }),
 });
 

@@ -127,7 +127,9 @@ app.use((req, res, next) => {
 });
 
 // ── Fichiers statiques (PDFs uploadés) ───────────────────────
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+// Helmet impose « Cross-Origin-Resource-Policy: same-origin » : sans cet en-tête, le navigateur
+// refuse d'afficher sur proinsertionci.org une image (photo de profil…) servie par ce serveur.
+app.use("/uploads", (req, res, next) => { res.setHeader("Cross-Origin-Resource-Policy", "cross-origin"); next(); }, express.static(path.join(__dirname, "uploads")));
 
 // ── Routes API ────────────────────────────────────────────────
 app.post(["/api/payment/verify", "/api/payment/wave/initier", "/api/payment/cinetpay/initier", "/api/cv/commande/:id/payer"], limitePaiement);
