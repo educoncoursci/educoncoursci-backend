@@ -53,7 +53,8 @@ router.post(
       const user = await User.setPhoto(req.params.id, photoUrl);
       res.json({ message: "Photo de profil mise à jour.", user });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      console.error("Erreur upload photo de profil :", err && (err.http_code || ""), err && err.message);
+      res.status(500).json({ error: "Impossible d'enregistrer la photo pour le moment. Réessayez dans un instant." });
     }
   },
 );
