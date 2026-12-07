@@ -113,19 +113,22 @@ function noter(type, req, { userId = null, email = null, details = null, gravite
     .catch((err) => console.error("securite.noter :", err.message));
 }
 
-async function resume(jours = 7) {
+async function resume(jours = 7, filtre = "important") {
   const j = Math.min(Math.max(parseInt(jours) || 7, 1), CONSERVATION_JOURS);
   const par = await query(
     `SELECT type, COUNT(*)::int AS n FROM evenements_securite
       WHERE created_at > NOW() - ($1 || ' days')::interval GROUP BY type ORDER BY n DESC`,
     [String(j)],
   );
+  const tout = filtre === "tous";
   const recents = await query(
-    `SELECT id, type, gravite, user_id, email, ip, details, created_at
-       FROM evenements_securite
-      WHERE created_at > NOW() - ($1 || ' days')::interval
-        AND (gravite <> 'info' OR type IN ('compte_bloque', 'echec_connexion'))
-      ORDER BY created_at DESC LIMIT 200`,
+    `SELECT e.id, e.type, e.gravite, e.user_id, e.email, e.ip, e.user_agent, e.details, e.created_at,
+            u.nom AS nom
+       FROM evenements_securite e
+       LEFT JOIN users u ON u.id = e.user_id OR (e.user_id IS NULL AND e.email IS NOT NULL AND LOWER(u.email) = LOWER(e.email))
+      WHERE e.created_at > NOW() - ($1 || ' days')::interval
+        ${tout ? "" : "AND (e.gravite <> 'info' OR e.type IN ('compte_bloque', 'echec_connexion'))"}
+      ORDER BY e.created_at DESC LIMIT ${tout ? 300 : 200}`,
     [String(j)],
   );
   const ips = await query(
