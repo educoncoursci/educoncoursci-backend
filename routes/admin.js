@@ -24,6 +24,13 @@ router.get("/journal",  admin.journal);    // GET /api/admin/journal
 router.get("/ventes",   require("../controllers/ventesController").tableauDeBord); // GET /api/admin/ventes?jours=30
 router.get("/stats",    require("../controllers/statsController").tableauDeBord);  // GET /api/admin/stats?jours=30
 
+// ── Sécurité : journal, activités suspectes, sauvegardes ─────
+const secu = require("../controllers/securiteAdminController");
+router.get( "/securite",                 secu.resume);               // GET  /api/admin/securite?jours=7
+router.get( "/sauvegardes",              secu.listerSauvegardes);    // GET  /api/admin/sauvegardes
+router.post("/sauvegardes",              secu.lancerSauvegarde);     // POST /api/admin/sauvegardes
+router.get( "/sauvegardes/:nom",         secu.telechargerSauvegarde);// GET  /api/admin/sauvegardes/:nom
+
 // ── Utilisateurs ─────────────────────────────────────────────
 router.get("/users",         admin.getUsers);    // GET /api/admin/users
 router.get("/abonnes",       admin.getAbonnes);  // GET /api/admin/abonnes
