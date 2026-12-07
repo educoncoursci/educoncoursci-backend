@@ -7,7 +7,7 @@ const sauvegarde = require("../services/sauvegarde");
 
 exports.resume = async (req, res) => {
   try {
-    res.json(await securite.resume(req.query.jours));
+    res.json(await securite.resume(req.query.jours, req.query.filtre === "tous" ? "tous" : "important"));
   } catch (err) {
     console.error("Erreur résumé sécurité :", err.message);
     res.status(500).json({ error: "Impossible de charger le journal de sécurité." });
