@@ -195,6 +195,7 @@ exports.verifierLogin = async (req, res) => {
 
     const jwtFinal = genererToken({ ...complet, premium });
 
+    require("../services/securite").noter("connexion", req, { userId: complet.id, email: complet.email });
     res.json({
       message: "Connexion réussie.",
       token: jwtFinal,

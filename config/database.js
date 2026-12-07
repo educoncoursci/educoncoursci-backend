@@ -663,6 +663,22 @@ await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS rappels_envoye_le
 await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verif_expire TIMESTAMPTZ`);
 await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verif_envoye_le TIMESTAMPTZ`);
 
+// Journal de sécurité (services/securite.js) : conservé 90 jours
+await client.query(`
+  CREATE TABLE IF NOT EXISTS evenements_securite (
+    id         BIGSERIAL PRIMARY KEY,
+    type       TEXT NOT NULL,
+    gravite    TEXT NOT NULL DEFAULT 'info',
+    user_id    INTEGER,
+    email      TEXT,
+    ip         TEXT,
+    user_agent TEXT,
+    details    TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+await client.query(`CREATE INDEX IF NOT EXISTS idx_evt_secu_date ON evenements_securite (created_at DESC)`);
+await client.query(`CREATE INDEX IF NOT EXISTS idx_evt_secu_type_ip ON evenements_securite (type, ip, created_at)`);
+
 // Compteur d'échecs de connexion par compte : stocké en base pour survivre
 // aux redémarrages du serveur (middleware/limiteConnexion.js).
 await client.query(`

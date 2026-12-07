@@ -53,6 +53,7 @@ async function limiteConnexionParEmail(req, res, next) {
     if (e && Number(e.ecoule_ms) <= FENETRE_MS && e.n >= MAX_ECHECS) {
       const minutes = Math.max(1, Math.ceil((FENETRE_MS - Number(e.ecoule_ms)) / 60000));
       res.set("Retry-After", String(minutes * 60));
+      require("../services/securite").noter("compte_bloque", req, { email: k, gravite: "alerte", details: "Compte temporairement bloqué après trop d'échecs." });
       return res.status(429).json({
         error: `Trop de tentatives pour ce compte. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.`,
       });
@@ -65,6 +66,7 @@ async function limiteConnexionParEmail(req, res, next) {
   res.on("finish", () => {
     const enregistrer = async () => {
       if (res.statusCode === 401) {
+        require("../services/securite").noter("echec_connexion", req, { email: k });
         // Incrément atomique : une fenêtre expirée repart à 1
         await query(
           `INSERT INTO tentatives_connexion (cle, n, debut) VALUES ($1, 1, NOW())

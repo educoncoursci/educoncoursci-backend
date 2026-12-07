@@ -11,7 +11,7 @@ module.exports = async function exigerEmailVerifie(req, res, next) {
     if (!req.user || req.user.role === "admin") return next();
     if (await User.emailVerifie(req.user.id)) return next();
     return res.status(403).json({
-      error: "Confirmez d'abord votre adresse e-mail (lien envoyé à l'inscription) avant de payer.",
+      error: "Confirmez d'abord votre adresse e-mail (lien envoyé à l'inscription) avant de continuer. Pensez à vérifier vos courriers indésirables.",
       emailNonVerifie: true,
     });
   } catch (err) {

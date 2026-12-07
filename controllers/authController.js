@@ -107,6 +107,8 @@ const token = genererToken({ ...user, role: "user", premium: false });
 
 envoyerLienVerification(user);
 
+require("../services/securite").noter("inscription", req, { userId: user.id, email: user.email });
+
 res.status(201).json({
   message: "Compte créé avec succès. Un e-mail de confirmation vient de vous être envoyé : cliquez sur le lien qu'il contient pour valider votre adresse.",
   email_verifie: false,
@@ -177,6 +179,8 @@ const premium = await verifierEtExpirerPremiumSiBesoin(user);
 
 // Générer le token
 const token = genererToken({ ...user, premium });
+
+require("../services/securite").noter("connexion", req, { userId: user.id, email: user.email });
 
 res.json({
   message: "Connexion réussie.",
@@ -278,6 +282,7 @@ await User.updatePassword(req.user.id, newHash); // invalide aussi les autres se
 const compte = await User.findById(req.user.id);
 const token = genererToken({ id: compte.id, email: compte.email, nom: compte.nom, role: compte.role, premium: compte.premium });
 
+require("../services/securite").noter("mot_de_passe_change", req, { userId: req.user.id, email: req.user.email, gravite: "notice" });
 res.json({ message: "Mot de passe modifié avec succès.", token });
 
 } catch (err) {
@@ -355,6 +360,7 @@ if (!user) {
 const passwordHash = await bcrypt.hash(password, 12);
 await User.resetPassword(user.id, passwordHash);
 
+require("../services/securite").noter("mot_de_passe_reinitialise", req, { userId: user.id, email: user.email, gravite: "notice" });
 res.json({ message: "Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter." });
 
 } catch (err) {
