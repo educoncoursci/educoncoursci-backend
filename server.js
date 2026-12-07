@@ -258,6 +258,8 @@ require("./services/alertesEmploi").demarrerPlanification(); // Alertes emploi p
 require("./services/rappelsPersonnels").demarrerPlanification(); // Rappels du jour : relances et fin d'abonnement
 require("./services/statsNettoyage").demarrerPlanification(); // Conservation limitée des statistiques d'audience
 require("./services/transactionsScheduler").demarrerPlanification(); // Nettoyage des transactions de paiement abandonnées
+require("./services/securite").demarrerPlanification(); // Journal de sécurité + détection d'activités suspectes
+require("./services/sauvegarde").demarrerPlanification(); // Sauvegarde nocturne de la base
 require("./services/concoursStatutScheduler").demarrerPlanification(); // Lot 18 — statut automatique des concours
 require("./services/concoursFeed").demarrerPlanification(); // Lot 18 — détection automatique de nouveaux concours
 app.listen(PORT, () => {
