@@ -260,6 +260,7 @@ require("./services/statsNettoyage").demarrerPlanification(); // Conservation li
 require("./services/transactionsScheduler").demarrerPlanification(); // Nettoyage des transactions de paiement abandonnées
 require("./services/securite").demarrerPlanification(); // Journal de sécurité + détection d'activités suspectes
 require("./services/sauvegarde").demarrerPlanification(); // Sauvegarde nocturne de la base
+require("./services/surveillanceParametres").demarrer(); // Alerte si un lien ou numéro de paiement a changé
 require("./services/concoursStatutScheduler").demarrerPlanification(); // Lot 18 — statut automatique des concours
 require("./services/concoursFeed").demarrerPlanification(); // Lot 18 — détection automatique de nouveaux concours
 app.listen(PORT, () => {
