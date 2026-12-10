@@ -12,9 +12,9 @@
 // ============================================================
 
 const PLANS = {
-  "1 Mois":  { montant: 2000,  dureeJours: 30  },
-  "3 Mois":  { montant: 5000,  dureeJours: 90  },
-  "12 Mois": { montant: 15000, dureeJours: 365 },
+  "1 Mois":  { montant: 1500,  dureeJours: 30  },
+  "3 Mois":  { montant: 4000,  dureeJours: 90  },
+  "12 Mois": { montant: 12000, dureeJours: 365 },
 };
 
 module.exports = { PLANS };
