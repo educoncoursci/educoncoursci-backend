@@ -35,9 +35,9 @@ return plans[plan] || 30;
 // ── Calcule le montant attendu selon le plan ────────────────
 getMontantPlan(plan) {
 const montants = {
-"1 Mois":   2000,
-"3 Mois":   5000,
-"12 Mois": 15000,
+"1 Mois":   1500,
+"3 Mois":   4000,
+"12 Mois": 12000,
 };
 return montants[plan] || null;
 },

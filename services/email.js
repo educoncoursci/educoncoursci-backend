@@ -63,7 +63,7 @@ return `
           <h1 style="color:#ffffff;margin:0;font-size:22px;font-weight:900;
                       letter-spacing:0.5px;">🎓 ProInsertion CI</h1>
           <p style="color:rgba(255,255,255,0.8);margin:6px 0 0;font-size:13px;">
-            Plateforme de préparation aux concours de Côte d'Ivoire
+            Plateforme d'aide à l'emploi et à l'insertion professionnelle
           </p>
         </td>
       </tr>
@@ -166,7 +166,7 @@ return { messageId: data.messageId, to };
 
 // ── 1. Bienvenue ─────────────────────────────────────────────
 async function envoyerBienvenue(user) {
-const html = templateBase("Bienvenue sur ProInsertion CI !", `<h2 style="color:#1A6B3C;font-size:20px;margin:0 0 16px;"> Bienvenue, ${user.nom} ! 🎉 </h2> <p style="color:#333;font-size:15px;line-height:1.7;margin:0 0 16px;"> Votre compte a été créé avec succès sur <strong>ProInsertion CI</strong>, la plateforme de référence pour la préparation aux concours de Côte d'Ivoire. </p> <div style="background:#F0FDF4;border-radius:12px;padding:18px;margin:20px 0;"> <p style="margin:0 0 10px;font-weight:700;color:#1A6B3C;">Vous avez maintenant accès à :</p> <ul style="margin:0;padding-left:20px;color:#333;line-height:1.9;font-size:14px;"> <li>📋 La liste complète des concours de Côte d'Ivoire</li> <li>🧠 Des QCM de préparation gratuits</li> <li>💼 Des offres d'emploi et un générateur de CV et lettres</li> </ul> </div> <p style="color:#555;font-size:14px;line-height:1.7;margin:0 0 20px;"> Pour profiter de tous les outils, passe en <strong>Premium</strong> dès 2 000 FCFA/mois. </p> <div style="text-align:center;margin:24px 0;"> <a href="${process.env.FRONTEND_URL || "https://proinsertionci.netlify.app"}" style="background:linear-gradient(90deg,#1A6B3C,#0A6EBD);color:#fff; text-decoration:none;padding:14px 28px;border-radius:10px; font-weight:700;font-size:15px;display:inline-block;"> Accéder à la plateforme → </a> </div>`);
+const html = templateBase("Bienvenue sur ProInsertion CI !", `<h2 style="color:#1A6B3C;font-size:20px;margin:0 0 16px;"> Bienvenue, ${user.nom} ! 🎉 </h2> <p style="color:#333;font-size:15px;line-height:1.7;margin:0 0 16px;"> Votre compte a été créé avec succès sur <strong>ProInsertion CI</strong>, la plateforme qui vous aide dans votre recherche d'emploi et votre insertion professionnelle en Côte d'Ivoire. </p> <div style="background:#F0FDF4;border-radius:12px;padding:18px;margin:20px 0;"> <p style="margin:0 0 10px;font-weight:700;color:#1A6B3C;">Vous avez maintenant accès à :</p> <ul style="margin:0;padding-left:20px;color:#333;line-height:1.9;font-size:14px;"> <li>📄 Un générateur de CV et de lettres de motivation</li> <li>💼 Des offres d'emploi et de stage</li> <li>🎯 Des outils pour préparer vos entretiens</li> </ul> </div> <p style="color:#555;font-size:14px;line-height:1.7;margin:0 0 20px;"> Pour profiter de tous les outils, passez en <strong>Premium</strong> dès 1 500 FCFA/mois. </p> <div style="text-align:center;margin:24px 0;"> <a href="${process.env.FRONTEND_URL || "https://proinsertionci.netlify.app"}" style="background:linear-gradient(90deg,#1A6B3C,#0A6EBD);color:#fff; text-decoration:none;padding:14px 28px;border-radius:10px; font-weight:700;font-size:15px;display:inline-block;"> Accéder à la plateforme → </a> </div>`);
 
 return envoyer({
 to:      user.email,
@@ -330,7 +330,7 @@ const html = templateBase("Inscription confirmée — ProInsertion CI", `
     des nouveaux concours et des actualités importantes directement dans cette boîte mail.
   </p>
   <p style="color:#888;font-size:13px;line-height:1.7;margin:20px 0 0;">
-    Vous n'êtes pas à l'origine de cette inscription ? Ignore simplement cet e-mail, ou contactez-nous
+    Vous n'êtes pas à l'origine de cette inscription ? Ignorez simplement cet e-mail, ou contactez-nous
     pour être retiré(e) de la liste.
   </p>
 `);
