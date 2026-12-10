@@ -345,6 +345,7 @@ async function synchroniser() {
   }
 
   let total = 0;
+  let quotaGoogleAtteint = false;
 
   for (const source of sourcesRSS) {
     const { entries, erreur } = await lireFlux(source);
@@ -359,7 +360,13 @@ async function synchroniser() {
   }
 
   for (const requete of requetesGoogle) {
+    // Quota Google atteint (429) : inutile d'insister, on arrête les requêtes Google de ce cycle
+    if (quotaGoogleAtteint) break;
     const { entries, erreur } = await rechercherViaGoogle(requete);
+    if (erreur === "HTTP 429") {
+      quotaGoogleAtteint = true;
+      console.warn("⚠️  Quota Google atteint : les requêtes Google suivantes sont ignorées jusqu'au prochain cycle.");
+    }
     const nb = entries.length ? await Emploi.upsertDepuisFlux(entries) : 0;
     total += nb;
     await Emploi.logSynchro({
@@ -386,14 +393,14 @@ function demarrerPlanification() {
     );
   }, 20000);
 
-  // Toutes les heures (les offres bougent moins vite que l'actualité)
-  cron.schedule("0 * * * *", () => {
+  // Toutes les 8 heures : 3 cycles × 11 requêtes = 33 requêtes Google/jour (quota gratuit : 100/jour)
+  cron.schedule("0 */8 * * *", () => {
     synchroniser().catch((err) =>
       console.error("Erreur synchronisation emploi (planifiée) :", err.message),
     );
   });
 
-  console.log("🕒 Planification des offres d'emploi activée (toutes les heures).");
+  console.log("🕒 Planification des offres d'emploi activée (toutes les 8 heures).");
 }
 
 module.exports = { synchroniser, demarrerPlanification };
