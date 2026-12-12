@@ -90,6 +90,35 @@ async function analyser(type, { ip, userId, email }) {
       await alerterAdmin("suspect_inscriptions", ip, ip,
         `${r.rows[0].n} comptes créés depuis la même adresse IP en moins d'une heure (inscriptions en masse possibles).`);
     }
+  } else if (type === "connexion_admin" && userId) {
+    // Connexion administrateur : adresse déjà vue pour ce compte ? Sinon, alerte immédiate par e-mail.
+    const hist = await query(
+      `SELECT COUNT(*) FILTER (WHERE ip = $2)::int AS ici, COUNT(*)::int AS total
+         FROM evenements_securite
+        WHERE type = 'connexion_admin' AND user_id = $1 AND created_at > NOW() - INTERVAL '365 days'`,
+      [userId, ip],
+    );
+    const { total, ici } = hist.rows[0];
+    // « ici » compte aussi la connexion qui vient d'être notée : ≤ 1 = première fois pour cette adresse
+    if (ici <= 1) {
+      await ecrire("connexion_admin_nouvelle_ip", {
+        userId, email, ip, gravite: "alerte",
+        details: total <= 1 ? "Première connexion administrateur enregistrée." : "Connexion administrateur depuis une adresse IP encore jamais utilisée.",
+      });
+      const dest = process.env.ADMIN_EMAIL;
+      if (dest && total > 1) {
+        try {
+          const { envoyer } = require("./email");
+          const ipTxt = String(ip).replace(/[<>&]/g, "");
+          await envoyer({
+            to: dest,
+            subject: "ProInsertion CI — Connexion administrateur depuis une nouvelle adresse",
+            text: `Une connexion à l'espace d'administration vient d'avoir lieu depuis une adresse IP jamais utilisée (${ipTxt}).\n\nSi c'est vous, ignorez ce message. Sinon, changez immédiatement votre mot de passe et consultez Admin > Sécurité.`,
+            html: `<p>Une connexion à l'espace d'administration vient d'avoir lieu depuis une adresse IP jamais utilisée : <b>${ipTxt}</b>.</p><p>Si c'est vous, ignorez ce message. Sinon, <b>changez immédiatement votre mot de passe</b> et consultez <b>Admin &gt; Sécurité</b>.</p>`,
+          });
+        } catch (err) { console.error("securite.alerte connexion admin :", err.message); }
+      }
+    }
   } else if (type === "connexion" && userId) {
     // Connexion depuis une adresse jamais vue pour ce compte (et le compte a déjà un historique)
     const hist = await query(
@@ -121,13 +150,16 @@ async function resume(jours = 7, filtre = "important") {
     [String(j)],
   );
   const tout = filtre === "tous";
+  const surAdmin = filtre === "admin";
   const recents = await query(
     `SELECT e.id, e.type, e.gravite, e.user_id, e.email, e.ip, e.user_agent, e.details, e.created_at,
             u.nom AS nom
        FROM evenements_securite e
        LEFT JOIN users u ON u.id = e.user_id OR (e.user_id IS NULL AND e.email IS NOT NULL AND LOWER(u.email) = LOWER(e.email))
       WHERE e.created_at > NOW() - ($1 || ' days')::interval
-        ${tout ? "" : "AND (e.gravite <> 'info' OR e.type IN ('compte_bloque', 'echec_connexion'))"}
+        ${tout ? "" : surAdmin
+          ? "AND e.type IN ('connexion_admin', 'connexion_admin_nouvelle_ip', 'action_admin', 'acces_admin_refuse')"
+          : "AND (e.gravite <> 'info' OR e.type IN ('compte_bloque', 'echec_connexion'))"}
       ORDER BY e.created_at DESC LIMIT ${tout ? 300 : 200}`,
     [String(j)],
   );
@@ -142,7 +174,12 @@ async function resume(jours = 7, filtre = "important") {
 }
 
 async function purger() {
-  const r = await query(`DELETE FROM evenements_securite WHERE created_at < NOW() - INTERVAL '${CONSERVATION_JOURS} days'`);
+  // L'historique des connexions administrateur est conservé plus longtemps (1 an)
+  const r = await query(
+    `DELETE FROM evenements_securite
+      WHERE (type NOT IN ('connexion_admin', 'connexion_admin_nouvelle_ip') AND created_at < NOW() - INTERVAL '${CONSERVATION_JOURS} days')
+         OR created_at < NOW() - INTERVAL '365 days'`,
+  );
   return r.rowCount;
 }
 

@@ -183,7 +183,9 @@ app.use("/api/emploi", require("./routes/emploi"));
 app.use("/api/assistance-sociale", require("./routes/assistanceSociale"));
 app.use("/api/notifs",   require("./routes/notifs"));
 app.use("/api/actualites", require("./routes/actualites"));
-app.use("/api/admin",    require("./routes/admin"));
+// API d'administration : limite propre (en plus de la limite générale) ; le contrôle d'accès
+// détaillé (404 pour les non-admins, blocage des essais répétés, 2FA, inactivité) est dans routes/admin.js
+app.use("/api/admin", rateLimit({ windowMs: 15 * 60 * 1000, max: 400, message: msgTentatives }), require("./routes/admin"));
 app.use("/api/diagnostic", require("./routes/diagnostic"));
 
 // ── Route de santé (vérifier que le serveur tourne) ───────────
@@ -252,6 +254,7 @@ try {
 }
 
 require("./services/actualitesFeed").demarrerPlanification(); // Flux d'actualités en continu
+require("./services/concoursOfficiel").demarrerPlanification(); // Veille des pages officielles de concours (mise à jour automatique)
 require("./services/emploiFeed").demarrerPlanification();      // Agrégation des offres d'emploi externes
 require("./services/rappelsScheduler").demarrerPlanification(); // Rappels de clôture J-7/J-3/J-1 (Module 4)
 require("./services/alertesEmploi").demarrerPlanification(); // Alertes emploi par e-mail (résumé quotidien)
