@@ -12,7 +12,7 @@ const admin   = require("../middleware/admin");
 const notifs  = require("../controllers/notifController");
 
 // Toutes les routes notifs nécessitent d'être admin
-router.use(auth, admin);
+router.use(require("../middleware/masquerAdmin"), auth, admin);
 
 router.post("/send",            notifs.envoyer);        // POST /api/notifs/send
 router.post("/alerte-concours", notifs.alerteConcours); // POST /api/notifs/alerte-concours

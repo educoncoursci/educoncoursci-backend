@@ -11,12 +11,36 @@ const notifs  = require("../controllers/notifController");
 const market  = require("../controllers/adminMarketplaceController");
 const { recalculerStatuts } = require("../services/concoursStatutScheduler");
 const sourcesConcours = require("../controllers/concoursSourcesController");
+const veilleConcours = require("../controllers/veilleConcoursController");
 const auth    = require("../middleware/auth");
 const isAdmin = require("../middleware/admin");
+const masquerAdmin = require("../middleware/masquerAdmin");
 
-// Toutes les routes de ce fichier nécessitent
-// d'être connecté ET d'être admin
-router.use(auth, isAdmin);
+// Toutes les routes de ce fichier nécessitent d'être connecté ET d'être admin.
+// 1) masquerAdmin : pour tout autre que l'administrateur, ces routes « n'existent pas » (404)
+//    et les tentatives répétées sont bloquées puis journalisées ;
+// 2) auth + isAdmin : vérification du jeton, du rôle lu en base, de la 2FA et de l'inactivité.
+router.use(masquerAdmin, auth, isAdmin);
+
+// Les réponses de l'administration ne doivent jamais être conservées en cache
+router.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+
+// Historique des actions de modification faites par l'administrateur (jamais le contenu envoyé)
+router.use((req, res, next) => {
+  if (req.method !== "GET") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) {
+        try {
+          require("../services/securite").noter("action_admin", req, {
+            userId: req.user?.id, email: req.user?.email,
+            details: `${req.method} ${String(req.originalUrl || "").split("?")[0]}`.slice(0, 300),
+          });
+        } catch (_) { /* jamais bloquant */ }
+      }
+    });
+  }
+  next();
+});
 
 // ── Statistiques ─────────────────────────────────────────────
 router.get("/stats",    admin.stats);      // GET /api/admin/stats
@@ -73,6 +97,13 @@ router.post(  "/concours-sources/detecter",  sourcesConcours.declencherDetection
 router.get(   "/concours-suggestions",           sourcesConcours.listerSuggestions);
 router.post(  "/concours-suggestions/:id/approuver", sourcesConcours.approuverSuggestion);
 router.post(  "/concours-suggestions/:id/rejeter",   sourcesConcours.rejeterSuggestion);
+
+// ── Veille des pages officielles (mise à jour automatique des concours) ──
+router.get(   "/concours-veille",              veilleConcours.lister);
+router.post(  "/concours-veille",              veilleConcours.ajouter);
+router.patch( "/concours-veille/:id",          veilleConcours.modifier);
+router.delete("/concours-veille/:id",          veilleConcours.supprimer);
+router.post(  "/concours-veille/:id/verifier", veilleConcours.verifier);
 
 // ── Marketplace (Lot 14) ─────────────────────────────────────
 router.get(   "/partenaires",     market.listerPartenaires);   // GET    /api/admin/partenaires

@@ -265,7 +265,7 @@ async definirCodesRecuperation(id, codesRecuperationHashes) {
 
   async findByResetToken(token) {
     const result = await query(
-      `SELECT id, nom, email FROM users
+      `SELECT id, nom, email, role FROM users
        WHERE reset_token = $1 AND reset_token_expire > NOW()`,
       [hacherJeton(token)],
     );
