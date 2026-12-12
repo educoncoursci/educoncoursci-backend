@@ -81,6 +81,25 @@ async function analyser(type, { ip, userId, email }) {
         `Une même adresse IP a échoué à se connecter sur ${r.rows[0].n} comptes différents en 10 minutes (tentative possible de piratage).`);
     }
   } else if (type === "inscription") {
+    // E-mail à l'administrateur à chaque nouvelle inscription (désactivable : ALERTE_INSCRIPTION=false).
+    // Plafonné à 10 e-mails par heure pour ne pas inonder la boîte en cas de pic ou d'attaque.
+    if (process.env.ALERTE_INSCRIPTION !== "false" && process.env.ADMIN_EMAIL) {
+      try {
+        const g = await query(`SELECT COUNT(*)::int AS n FROM evenements_securite WHERE type = 'inscription' AND created_at > NOW() - INTERVAL '1 hour'`);
+        if (g.rows[0].n <= 10) {
+          const u = userId ? await query(`SELECT nom FROM users WHERE id = $1`, [userId]) : { rows: [] };
+          const total = await query(`SELECT COUNT(*)::int AS n FROM users`);
+          const esc = (v) => String(v || "").replace(/[<>&]/g, "");
+          const { envoyer } = require("./email");
+          await envoyer({
+            to: process.env.ADMIN_EMAIL,
+            subject: "ProInsertion CI — Nouvelle inscription",
+            text: `Nouvelle inscription : ${esc(u.rows[0] && u.rows[0].nom)} (${esc(email)}).\nTotal de comptes : ${total.rows[0].n}.`,
+            html: `<p>Nouvelle inscription : <b>${esc(u.rows[0] && u.rows[0].nom)}</b> (${esc(email)}).</p><p>Total de comptes : <b>${total.rows[0].n}</b>.</p>`,
+          });
+        }
+      } catch (err) { console.error("securite.alerte inscription :", err.message); }
+    }
     const r = await query(
       `SELECT COUNT(*)::int AS n FROM evenements_securite
         WHERE type = 'inscription' AND ip = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
