@@ -12,6 +12,13 @@ const User   = require("../models/User");
 // Hash bcrypt (12 tours) d'une valeur sans usage : sert uniquement à égaliser le temps de réponse.
 const HASH_FACTICE = bcrypt.hashSync("valeur-sans-usage-" + crypto.randomBytes(8).toString("hex"), 12);
 
+// Le compte administrateur exige un mot de passe robuste : 12 caractères minimum,
+// avec majuscule, minuscule, chiffre et symbole.
+function motDePasseAdminFaible(mdp) {
+  return mdp.length < 12 || !/[a-z]/.test(mdp) || !/[A-Z]/.test(mdp) || !/[0-9]/.test(mdp) || !/[^A-Za-z0-9]/.test(mdp);
+}
+const MSG_MDP_ADMIN = "Pour un compte administrateur, le mot de passe doit contenir au moins 12 caractères, avec une majuscule, une minuscule, un chiffre et un symbole.";
+
 // ── Générer un token JWT ──────────────────────────────────────
 function genererToken(user) {
 return jwt.sign(
@@ -181,11 +188,13 @@ const premium = await verifierEtExpirerPremiumSiBesoin(user);
 const token = genererToken({ ...user, premium });
 
 require("../services/securite").noter("connexion", req, { userId: user.id, email: user.email });
+if (user.role === "admin") require("../services/securite").noter("connexion_admin", req, { userId: user.id, email: user.email, details: "Connexion administrateur" });
 
 res.json({
   message: "Connexion réussie.",
   token,
   user: {
+    ...require("../config/adminChemin").pourUtilisateur(user),
     id:             user.id,
     nom:            user.nom,
     email:          user.email,
@@ -219,6 +228,7 @@ const premium = await verifierEtExpirerPremiumSiBesoin(user);
 
 res.json({
   user: {
+    ...require("../config/adminChemin").pourUtilisateur(user),
     id:             user.id,
     nom:            user.nom,
     email:          user.email,
@@ -273,6 +283,10 @@ if (!correct) {
   return res.status(403).json({
     error: "Ancien mot de passe incorrect."
   });
+}
+
+if (req.user.role === "admin" && motDePasseAdminFaible(nouveauPassword)) {
+  return res.status(400).json({ error: MSG_MDP_ADMIN });
 }
 
 const newHash = await bcrypt.hash(nouveauPassword, 12);
@@ -355,6 +369,10 @@ if (password.length < 8 || password.length > 200) {
 const user = await User.findByResetToken(token);
 if (!user) {
   return res.status(400).json({ error: "Lien invalide ou expiré. Refais une demande de réinitialisation." });
+}
+
+if (user.role === "admin" && motDePasseAdminFaible(password)) {
+  return res.status(400).json({ error: MSG_MDP_ADMIN });
 }
 
 const passwordHash = await bcrypt.hash(password, 12);
@@ -442,4 +460,4 @@ const logoutAll = async (req, res) => {
   }
 };
 
-module.exports = { supprimerMonCompte, logoutAll, verifyEmail, resendVerification, register, login, me, logout, changePassword, forgotPassword, resetPassword };
+module.exports = { _test: { motDePasseAdminFaible }, supprimerMonCompte, logoutAll, verifyEmail, resendVerification, register, login, me, logout, changePassword, forgotPassword, resetPassword };

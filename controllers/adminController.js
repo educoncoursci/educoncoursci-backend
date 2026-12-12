@@ -183,8 +183,18 @@ if (parseInt(id) === req.user.id && role && role !== "admin") {
   });
 }
 
-// Mise à jour du rôle
-if (role) await User.setRole(id, role);
+// Mise à jour du rôle. Seuls « user » et « admin » existent, et le rôle admin ne peut
+// pas être attribué depuis le site : il appartient uniquement au compte défini par
+// ADMIN_EMAIL (sinon un accès administrateur volé pourrait créer un second compte admin).
+if (role !== undefined && role !== user.role) {
+  if (!["user", "admin"].includes(role)) {
+    return res.status(400).json({ error: "Rôle invalide." });
+  }
+  if (role === "admin") {
+    return res.status(403).json({ error: "Le rôle administrateur ne peut pas être attribué depuis le site (il est défini par ADMIN_EMAIL)." });
+  }
+  await User.setRole(id, role);
+}
 
 // Mise à jour du Premium
 if (premium !== undefined) {

@@ -24,8 +24,20 @@ function genererToken(user) {
   return jwt.sign(
     { id: user.id, email: user.email, nom: user.nom, role: user.role, premium: user.premium },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
+    // Même durée qu'à la connexion simple : 12 h pour un administrateur, jamais 7 jours
+    { algorithm: "HS256", expiresIn: user.role === "admin" ? "12h" : (process.env.JWT_EXPIRES_IN || "7d") },
   );
+}
+
+// Un code à 6 chiffres déjà accepté ne doit pas pouvoir être rejoué (même dans sa fenêtre de 30 s)
+const codesDejaUtilises = new Map(); // "id:code" → date
+function codeDejaUtilise(userId, code) {
+  const maintenant = Date.now();
+  for (const [k, t] of codesDejaUtilises) if (maintenant - t > 120000) codesDejaUtilises.delete(k);
+  const cle = `${userId}:${code}`;
+  if (codesDejaUtilises.has(cle)) return true;
+  codesDejaUtilises.set(cle, maintenant);
+  return false;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -167,6 +179,7 @@ exports.verifierLogin = async (req, res) => {
         token,
         window: 1,
       });
+      if (verifie && codeDejaUtilise(payload.id, String(token))) verifie = false;
     } else if (codeRecuperation) {
       const hashes = JSON.parse(utilisateur.two_factor_recovery_codes || "[]");
       for (let i = 0; i < hashes.length; i++) {
@@ -196,10 +209,12 @@ exports.verifierLogin = async (req, res) => {
     const jwtFinal = genererToken({ ...complet, premium });
 
     require("../services/securite").noter("connexion", req, { userId: complet.id, email: complet.email });
+    if (complet.role === "admin") require("../services/securite").noter("connexion_admin", req, { userId: complet.id, email: complet.email, details: "Connexion administrateur (2FA validée)" });
     res.json({
       message: "Connexion réussie.",
       token: jwtFinal,
       user: {
+        ...require("../config/adminChemin").pourUtilisateur(complet),
         id: complet.id, nom: complet.nom, email: complet.email, role: complet.role,
         premium, premium_plan: complet.premium_plan, premium_expire: complet.premium_expire,
         photo_url: complet.photo_url,
@@ -210,3 +225,4 @@ exports.verifierLogin = async (req, res) => {
     res.status(500).json({ error: "Erreur lors de la vérification." });
   }
 };
+exports._test = { codeDejaUtilise };

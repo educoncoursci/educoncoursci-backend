@@ -961,6 +961,42 @@ await client.query(`
   );
 `);
 
+// Table : concours_veille — pages OFFICIELLES surveillées automatiquement
+// (ex. site d'un ministère). Quand la page change, ses informations sont
+// lues, contrôlées (dates retrouvées dans le texte, domaine officiel) puis
+// publiées ou mises à jour dans « concours » (services/concoursOfficiel.js).
+await client.query(`
+  CREATE TABLE IF NOT EXISTS concours_veille (
+    id                 SERIAL PRIMARY KEY,
+    nom                VARCHAR(150) NOT NULL,
+    url                TEXT NOT NULL UNIQUE,
+    actif              BOOLEAN DEFAULT TRUE,
+    publication_auto   BOOLEAN DEFAULT TRUE,
+    concours_id        INTEGER REFERENCES concours(id) ON DELETE SET NULL,
+    dernier_hash       VARCHAR(64),
+    derniere_verif     TIMESTAMP,
+    derniere_extraction TIMESTAMP,
+    dernier_resultat   TEXT,
+    derniere_erreur    TEXT,
+    created_at         TIMESTAMP DEFAULT NOW()
+  );
+`);
+// Première page officielle surveillée : concours CAFOP IA 2027 (site de la DECO / ministère de l'Éducation nationale)
+await client.query(`
+  INSERT INTO concours_veille (nom, url)
+  VALUES ('CAFOP IA 2027 — site officiel', 'https://epedago.men-deco.org/cafop-ia')
+  ON CONFLICT (url) DO NOTHING;
+`);
+// Plateformes citées comme officielles par la presse (AIP, allAfrica) : surveillées, mais SANS publication
+// automatique (leurs domaines ne sont pas des domaines d'État) — les détections vont en validation manuelle.
+await client.query(`
+  INSERT INTO concours_veille (nom, url, publication_auto) VALUES
+    ('Gendarmerie / concours militaires — plateforme d''inscription', 'https://defense.ciconcours.net', FALSE),
+    ('INFJ — site de l''Institut', 'https://www.infj.ci', FALSE),
+    ('Concours administratifs — Fonction publique', 'https://www.fonctionpublique.gouv.ci', FALSE)
+  ON CONFLICT (url) DO NOTHING;
+`);
+
 // Table : concours_suggestions (Lot 18 — file de validation. Un
 // concours détecté automatiquement n'est JAMAIS publié directement :
 // une mauvaise date extraite pourrait induire en erreur des milliers
