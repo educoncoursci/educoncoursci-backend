@@ -340,13 +340,14 @@ const Emploi = {
         continue; // pas de doublon inséré
       }
 
+      // Offres automatiques : insérées en BROUILLON, publiées seulement après relecture admin.
       // Étape 1/3 : insertion (le hash empêche un doublon exact du même flux)
       const result = await query(
         `INSERT INTO offres_emploi
           (titre, entreprise, type_contrat, type_opportunite, ville, region, secteur,
            description, date_limite, date_limite_date, lien_externe, statut,
            source_nom, source_url, hash, origine, image_url, identifiant_externe, cle_dedup)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'publié',$12,$13,$14,'auto',$15,$16,$17)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'brouillon',$12,$13,$14,'auto',$15,$16,$17)
          ON CONFLICT (hash) DO NOTHING
          RETURNING id`,
         [
