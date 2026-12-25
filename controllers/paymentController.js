@@ -435,7 +435,7 @@ exports.initierCinetPay = async (req, res) => {
     res.json({ paymentUrl, transactionId });
   } catch (err) {
     console.error("Erreur initiation CinetPay :", err.message);
-    res.status(500).json({ error: err.message || "Erreur lors de l'initialisation du paiement." });
+    res.status(500).json({ error: "Le paiement n'a pas pu démarrer. Veuillez réessayer ou nous contacter." });
   }
 };
 
@@ -553,7 +553,7 @@ exports.initierWave = async (req, res) => {
     res.json({ paymentUrl, transactionId, sessionId });
   } catch (err) {
     console.error("Erreur initiation Wave :", err.message);
-    res.status(500).json({ error: err.message || "Erreur lors de l'initialisation du paiement Wave." });
+    res.status(500).json({ error: "Le paiement Wave n'a pas pu démarrer. Veuillez réessayer ou nous contacter." });
   }
 };
 

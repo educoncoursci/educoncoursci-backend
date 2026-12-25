@@ -124,6 +124,52 @@ function envoyerVersCloudinary(fichier, { dossier, resourceType }) {
   });
 }
 
+// ── Contrôle du VRAI contenu du fichier (signature d'octets) ──
+// Le type annoncé par le navigateur peut être falsifié : on lit les premiers
+// octets pour vérifier que le fichier est bien un PDF / JPG / PNG / WebP / vidéo.
+const SIGNATURES = {
+  "application/pdf": (b) => b.slice(0, 4).toString("latin1") === "%PDF",
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/png": (b) => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  "image/webp": (b) => b.slice(0, 4).toString("latin1") === "RIFF" && b.slice(8, 12).toString("latin1") === "WEBP",
+  "video/mp4": (b) => b.slice(4, 8).toString("latin1") === "ftyp",
+  "video/quicktime": (b) => b.slice(4, 8).toString("latin1") === "ftyp",
+  "video/x-m4v": (b) => b.slice(4, 8).toString("latin1") === "ftyp",
+  "video/webm": (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
+};
+
+function lireDebut(fichier) {
+  if (fichier.buffer) return fichier.buffer.slice(0, 16);
+  if (!fichier.path) return null;
+  const fd = fs.openSync(fichier.path, "r");
+  try {
+    const b = Buffer.alloc(16);
+    fs.readSync(fd, b, 0, 16, 0);
+    return b;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function verifierContenuFichier(req, res, next) {
+  const fichiers = req.file ? [req.file] : Object.values(req.files || {}).flat();
+  for (const f of fichiers) {
+    let ok = true;
+    try {
+      const verif = SIGNATURES[f.mimetype];
+      const debut = lireDebut(f);
+      ok = !verif || (debut && verif(debut));
+    } catch (e) {
+      ok = false;
+    }
+    if (!ok) {
+      fichiers.forEach((x) => { if (x.path) fs.unlink(x.path, () => {}); });
+      return res.status(400).json({ error: "Le contenu du fichier ne correspond pas à son format. Envoyez un vrai fichier." });
+    }
+  }
+  next();
+}
+
 // ── Gestion des erreurs Multer (partagée) ──────────────────────
 const handleUploadError = (err, req, res, next) => {
   if (err instanceof multer.MulterError) {
@@ -144,6 +190,7 @@ module.exports = {
   upload,
   uploadPhoto,
   handleUploadError,
+  verifierContenuFichier,
   envoyerVersCloudinary,
   cloudinaryConfigure,
 };
