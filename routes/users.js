@@ -11,7 +11,7 @@ const { nomValide, emailValide } = require("../middleware/neutraliser");
 const bcrypt  = require("bcryptjs");
 const User    = require("../models/User");
 const Score   = require("../models/Score");
-const { uploadPhoto, handleUploadError, cloudinaryConfigure, envoyerVersCloudinary } = require("../middleware/upload");
+const { uploadPhoto, handleUploadError, verifierContenuFichier, cloudinaryConfigure, envoyerVersCloudinary } = require("../middleware/upload");
 
 // PATCH /api/users/:id/photo — Définir la photo via un lien externe
 // (méthode recommandée — pas de risque de perte au redéploiement)
@@ -39,6 +39,7 @@ router.post(
   auth,
   uploadPhoto.single("photo"),
   handleUploadError,
+  verifierContenuFichier,
   async (req, res) => {
     try {
       if (parseInt(req.params.id) !== req.user.id) {
