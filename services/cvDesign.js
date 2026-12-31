@@ -53,7 +53,33 @@ function creerCtx(doc, couleurs) {
     cw: A4.w - 72,             // largeur utile
     haut: 38,                  // début du contenu sur les pages suivantes
     bas: 42,                   // marge basse
+    echelle: 1,                // réduction globale du corps du CV (1 = taille normale)
+    limite: A4.h - 42,         // bas de page utilisable (dans le repère courant)
+    pageW: A4.w,               // largeur de page (dans le repère courant)
+    ajouts: 0,                 // pages ajoutées automatiquement
   };
+}
+
+// Réduit tout le contenu qui suit (texte, espacements) d'un même facteur.
+// mxPhys / cwPhys : marge gauche et largeur utile réelles, en points.
+function debutEchelle(ctx, s, mxPhys, cwPhys) {
+  if (!(s < 1)) return;
+  ctx.doc.save();
+  ctx.doc.scale(s);
+  ctx.mx = mxPhys / s;
+  ctx.cw = cwPhys / s;
+  ctx.y = ctx.y / s;
+  ctx.limite = (A4.h - ctx.bas) / s;
+  ctx.pageW = A4.w / s;
+  ctx.echelle = s;
+}
+function finEchelle(ctx) {
+  if (!(ctx.echelle < 1)) return;
+  ctx.doc.restore();
+  ctx.y = ctx.y * ctx.echelle;
+  ctx.echelle = 1;
+  ctx.limite = A4.h - ctx.bas;
+  ctx.pageW = A4.w;
 }
 
 function mesurer(ctx, texte, font, taille, largeur, lineGap = 0) {
@@ -66,13 +92,21 @@ function largeurTexte(ctx, texte, font, taille, espacement = 0) {
   return ctx.doc.widthOfString(texte) + espacement * Math.max(0, texte.length - 1);
 }
 
+// Réduit la taille d'un texte jusqu'à ce qu'il tienne dans la largeur donnée.
+function tailleAjustee(ctx, texte, font, taille, largeur, mini = 12, espacement = 0) {
+  let t = taille;
+  while (t > mini && largeurTexte(ctx, texte, font, t, espacement) > largeur) t -= 0.5;
+  return t;
+}
+
 function ecrire(ctx, texte, x, y, font, taille, couleur, opts = {}) {
   ctx.doc.font(font).fontSize(taille).fillColor(couleur).text(texte, x, y, opts);
 }
 
 function assurer(ctx, h) {
-  if (ctx.y + h > A4.h - ctx.bas) {
+  if (ctx.y + h > ctx.limite) {
     if (ctx.nouvellePage) { ctx.nouvellePage(); return; }
+    ctx.ajouts += 1;
     ctx.doc.addPage();
     ctx.y = ctx.haut;
   }
@@ -123,14 +157,17 @@ const bandeau = {
   entete(ctx, e, photo) {
     const { doc, c, mx } = ctx;
     const D = 68, pad = 26;
-    const hh = pad + (photo ? D + 16 : 0) + 28 + 17 + 16 + 20;
+    const hh = pad + (photo ? D + 16 : 0) + 22 + (e.poste ? 32 : 0) + 16 + 20;
     doc.rect(0, 0, A4.w, hh).fill(c.primaire);
     let y = pad;
     if (photo) { dessinerPhoto(ctx, photo, mx, y, D, "rond", "#CFC8E0", 1.6); y += D + 16; }
-    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 24, "#FFFFFF", { width: ctx.cw, lineBreak: false });
-    y += 28;
-    if (e.poste) ecrire(ctx, pourPolice(e.poste), mx, y, F.sans, 11.5, "#F3EEDD", { width: ctx.cw, lineBreak: false });
-    y += 17;
+    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 17, "#FFFFFF", { width: ctx.cw, lineBreak: false });
+    y += 22;
+    if (e.poste) {
+      const poste = pourPolice(e.poste);
+      ecrire(ctx, poste, mx, y, F.sansG, tailleAjustee(ctx, poste, F.sansG, 25, ctx.cw, 13), "#F3EEDD", { width: ctx.cw, lineBreak: false });
+      y += 32;
+    }
     let x = mx;
     coordonnees(e).forEach((t, i) => {
       if (i) { point(ctx, x + 8, y + 4.6, 1.5, c.accent); x += 16; }
@@ -156,10 +193,13 @@ const classique = {
     const { doc, c, mx } = ctx;
     let y = 34;
     if (photo) { dessinerPhoto(ctx, photo, mx, y, 56, "rond", "#D3CFDF", 1.2); y += 56 + 14; }
-    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 27, TITRE, { width: ctx.cw, lineBreak: false });
-    y += 31;
-    if (e.poste) ecrire(ctx, pourPolice(e.poste), mx, y, F.sans, 11.5, "#5B5675", { width: ctx.cw, lineBreak: false });
-    y += 17;
+    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 17.5, TITRE, { width: ctx.cw, lineBreak: false });
+    y += 23;
+    if (e.poste) {
+      const poste = pourPolice(e.poste);
+      ecrire(ctx, poste, mx, y, F.sansG, tailleAjustee(ctx, poste, F.sansG, 25, ctx.cw, 13), c.primaire, { width: ctx.cw, lineBreak: false });
+      y += 32;
+    }
     let x = mx;
     coordonnees(e).forEach((t, i) => {
       if (i) { point(ctx, x + 6, y + 4.6, 1.3, "#5B5675"); x += 13; }
@@ -190,12 +230,14 @@ const centre = {
     const cx = A4.w / 2;
     let y = 32;
     if (photo) { dessinerPhoto(ctx, photo, cx - 33, y, 66, "rond", c.primaire, 1); y += 66 + 14; }
-    ecrire(ctx, pourPolice(e.nom), 0, y, F.serif, 30, TITRE, { width: A4.w, align: "center", lineBreak: false });
-    y += 36;
+    ecrire(ctx, pourPolice(e.nom), 0, y, F.serif, 18, TITRE, { width: A4.w, align: "center", lineBreak: false });
+    y += 24;
     if (e.poste) {
-      ecrire(ctx, pourPolice(e.poste).toUpperCase(), 0, y, F.sans, 8.8, GRIS, { width: A4.w, align: "center", characterSpacing: 2.2, lineBreak: false });
+      const posteMaj = pourPolice(e.poste).toUpperCase();
+      const tp = tailleAjustee(ctx, posteMaj, F.sansG, 21, ctx.cw, 12, 1.4);
+      ecrire(ctx, posteMaj, 0, y, F.sansG, tp, c.primaire, { width: A4.w, align: "center", characterSpacing: 1.4, lineBreak: false });
+      y += tp * 1.156 + 8;
     }
-    y += 16;
     doc.moveTo(cx - 20, y).lineTo(cx + 20, y).lineWidth(0.9).strokeColor(c.primaire).stroke();
     y += 12;
     const items = coordonnees(e);
@@ -215,7 +257,7 @@ const centre = {
     const txt = t.toUpperCase();
     const cs = 3;
     const w = largeurTexte(ctx, txt, F.serifG, 9.5, cs);
-    const x0 = A4.w / 2 - w / 2;
+    const x0 = ctx.pageW / 2 - w / 2;
     ecrire(ctx, txt, x0, ctx.y, F.serifG, 9.5, c.primaire, { characterSpacing: cs, lineBreak: false });
     const ym = ctx.y + 5.4;
     doc.lineWidth(0.7).strokeColor(c.primaire);
@@ -231,7 +273,7 @@ const pastille = {
   entete(ctx, e, photo) {
     const { doc, c, mx } = ctx;
     const D = 62, pad = 24;
-    const hh = pad + (photo ? D + 14 : 0) + 28 + 24 + 14 + 20;
+    const hh = pad + (photo ? D + 14 : 0) + 22 + (e.poste ? 34 : 0) + 14 + 20;
     doc.rect(0, 0, A4.w, hh).fill(c.primaire);
     doc.save();
     doc.rect(0, 0, A4.w, hh).clip();
@@ -239,15 +281,16 @@ const pastille = {
     doc.restore();
     let y = pad;
     if (photo) { dessinerPhoto(ctx, photo, mx, y, D, "carre", c.accent, 1.4); y += D + 14; }
-    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 24, "#FFFFFF", { width: ctx.cw - 90, lineBreak: false });
-    y += 29;
+    ecrire(ctx, pourPolice(e.nom), mx, y, F.serif, 15, "#FFFFFF", { width: ctx.cw - 90, lineBreak: false });
+    y += 22;
     if (e.poste) {
       const poste = pourPolice(e.poste);
-      const w = largeurTexte(ctx, poste, F.sansG, 9.2) + 22;
-      doc.roundedRect(mx, y, w, 17, 8.5).fill(c.accent);
-      ecrire(ctx, poste, mx + 11, y + 4.3, F.sansG, 9.2, c.primaire, { lineBreak: false });
+      const tp = tailleAjustee(ctx, poste, F.sansG, 19, ctx.cw - 90 - 28, 12);
+      const w = largeurTexte(ctx, poste, F.sansG, tp) + 28;
+      doc.roundedRect(mx, y, w, 27, 13.5).fill(c.accent);
+      ecrire(ctx, poste, mx + 14, y + (27 - tp * 1.156) / 2, F.sansG, tp, c.primaire, { lineBreak: false });
+      y += 34;
     }
-    y += 25;
     let x = mx;
     coordonnees(e).forEach((t, i) => {
       if (i) { point(ctx, x + 7, y + 4.6, 1.5, c.accent); x += 14; }
@@ -432,12 +475,19 @@ const lateral = {
     if (photo) dessinerPhoto(ctx, photo, 26, 10, D, "droit", "#8F98AD", 1.2);
     const xNom = LW + 22, largNom = A4.w - xNom - 28;
     const nom = pourPolice(e.nom);
-    let taille = 30;
-    while (taille > 16 && largeurTexte(ctx, nom, F.sansG, taille) > largNom) taille -= 1;
     const poste = pourPolice(e.poste);
-    const yNom = poste ? 27 : (HAUT_BANDEAU - taille * 1.156) / 2;
-    ecrire(ctx, nom, xNom, yNom, F.sansG, taille, "#FFFFFF", { width: largNom, lineBreak: false });
-    if (poste) ecrire(ctx, poste, xNom, yNom + taille * 1.156 + 6, F.sans, 11.5, "#DDE1EA", { width: largNom, lineBreak: false });
+    const taille = tailleAjustee(ctx, nom, F.sansG, 17, largNom, 12);
+    if (poste) {
+      // Le poste visé est l'information principale : plus grand que le nom.
+      const tp = tailleAjustee(ctx, poste, F.sansG, 24, largNom, 12);
+      const hTot = taille * 1.156 + 8 + tp * 1.156;
+      const yNom = (HAUT_BANDEAU - hTot) / 2;
+      ecrire(ctx, nom, xNom, yNom, F.sans, taille, "#DDE1EA", { width: largNom, lineBreak: false });
+      ecrire(ctx, poste, xNom, yNom + taille * 1.156 + 8, F.sansG, tp, "#FFFFFF", { width: largNom, lineBreak: false });
+    } else {
+      const tn = tailleAjustee(ctx, nom, F.sansG, 26, largNom, 14);
+      ecrire(ctx, nom, xNom, (HAUT_BANDEAU - tn * 1.156) / 2, F.sansG, tn, "#FFFFFF", { width: largNom, lineBreak: false });
+    }
 
     ctx.p = 0; ctx.nbPages = 1; ctx.haut = 38;
     ctx.nouvellePage = () => {
@@ -453,6 +503,7 @@ const lateral = {
     const colD = sections.filter((s) => !GAUCHE.includes(s.cle));
     ctx.mx = 26; ctx.cw = LW - 26 - 20; ctx.T = 9; ctx.ind = 10;
     ctx.y = (photo ? 10 + D : HAUT_BANDEAU) + 26;
+    debutEchelle(ctx, ctx.cible || 1, 26, LW - 26 - 20);
 
     const coord = [["ville", e.ville], ["telephone", e.telephone], ["email", e.email]]
       .map(([t, v]) => [t, pourPolice(v)]).filter(([, v]) => v);
@@ -472,17 +523,20 @@ const lateral = {
       blocsLateraux(ctx, s, true);
       ctx.y += 10;
     });
+    finEchelle(ctx);
 
     // ── Colonne de droite (on revient en haut de la page 1) ──
     ctx.p = 0;
     doc.switchToPage(0);
     ctx.mx = LW + 22; ctx.cw = A4.w - ctx.mx - 28; ctx.T = 9.5; ctx.ind = 12;
     ctx.y = HAUT_BANDEAU + 26;
+    debutEchelle(ctx, ctx.cible || 1, LW + 22, A4.w - (LW + 22) - 28);
     colD.forEach((s, i) => {
       if (s.titre) titreLateralDroite(ctx, s.titre, i > 0);
       blocsLateraux(ctx, s, false);
       ctx.y += 10;
     });
+    finEchelle(ctx);
   },
 };
 
@@ -609,14 +663,12 @@ function genererCVDesign(data, contenu, modele) {
       const nomSain = String(data?.nom || "cv").replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "") || "cv";
       const filePath = path.join(storageDir, `CV_${nomSain}_${Date.now()}.pdf`);
 
-      const doc = new PDFDocument({
+      const optionsDoc = {
         size: "A4",
         margins: { top: 0, bottom: 0, left: 0, right: 0 },
         bufferPages: !!mep.rendreTout,
         info: { Title: `CV ${data?.nom || ""}`.trim(), Author: data?.nom || "" },
-      });
-      const stream = fs.createWriteStream(filePath);
-      doc.pipe(stream);
+      };
 
       const couleurs = {
         primaire: modele.couleurs?.primaire || "#3B2D5F",
@@ -624,7 +676,6 @@ function genererCVDesign(data, contenu, modele) {
         clair: modele.couleurs?.clair || "#E4DFF0",
         trait: modele.couleurs?.trait || "#5B4B8A",
       };
-      const ctx = creerCtx(doc, couleurs);
       const photo = lirePhoto(data?.photo);
       const entete = {
         nom: data?.nom || "", poste: data?.poste || "",
@@ -635,12 +686,38 @@ function genererCVDesign(data, contenu, modele) {
       const { lignes } = preparerCorpsCV(contenu, data);
       const sections = analyser(lignes);
 
-      if (mep.rendreTout) {
-        mep.rendreTout(ctx, entete, photo, sections);
-      } else {
+      // Dessine tout le CV sur `doc` avec le facteur de réduction `cible`.
+      // Renvoie le nombre de pages produites.
+      const composer = (doc, cible) => {
+        const ctx = creerCtx(doc, couleurs);
+        ctx.cible = cible;
+        if (mep.rendreTout) {
+          mep.rendreTout(ctx, entete, photo, sections);
+          return ctx.nbPages || 1;
+        }
         mep.entete(ctx, entete, photo);
+        debutEchelle(ctx, cible, ctx.mx, ctx.cw);
         sections.forEach((s) => rendreSection(ctx, mep, s));
+        finEchelle(ctx);
+        return 1 + ctx.ajouts;
+      };
+
+      // Plus le contenu est long, plus la taille diminue, pour tenir sur une page.
+      // Essais à blanc (rien n'est écrit sur le disque), du plus grand au plus petit.
+      let echelle = 1;
+      const ECHELLE_MIN = 0.6;
+      let tient = false;
+      for (let e = 1; e >= ECHELLE_MIN - 1e-9; e -= 0.02) {
+        try {
+          if (composer(new PDFDocument(optionsDoc), e) === 1) { echelle = e; tient = true; break; }
+        } catch (_) { /* essai impossible : on passe à la taille inférieure */ }
       }
+      if (!tient) echelle = 1; // contenu hors norme : mise en page normale sur plusieurs pages
+
+      const doc = new PDFDocument(optionsDoc);
+      const stream = fs.createWriteStream(filePath);
+      doc.pipe(stream);
+      composer(doc, echelle);
 
       doc.end();
       stream.on("finish", () => resolve(filePath));

@@ -175,7 +175,7 @@ function genererPDFProfessionnel(contenu, nomFichier, type, options = {}) {
     const filePath = path.join(storageDir, `${nomFichier}.pdf`);
     const estCV = type === "cv";
 
-    const doc = new PDFDocument({
+    const creerDoc = () => new PDFDocument({
       size: "A4",
       margins: { top: 50, bottom: 50, left: 55, right: 55 },
       info: {
@@ -183,8 +183,6 @@ function genererPDFProfessionnel(contenu, nomFichier, type, options = {}) {
         Author: data?.nom || "",
       },
     });
-    const stream = fs.createWriteStream(filePath);
-    doc.pipe(stream);
 
     const couleurs = {
       titre:  modele?.couleurs?.primaire || COULEURS.texte,
@@ -197,13 +195,26 @@ function genererPDFProfessionnel(contenu, nomFichier, type, options = {}) {
       ? preparerCorpsCV(contenu, data)
       : { entete: null, lignes: String(contenu || "").split("\n") };
 
+    // Dessine tout le document sur `doc`. k = facteur de réduction du corps du CV
+    // (1 = taille normale) : plus le CV est long, plus la taille diminue.
+    const dessiner = (doc, k) => {
     // ── En-tête du CV (nom, poste, coordonnées en clair) ─────
     if (entete) {
-      doc.font("Helvetica-Bold").fontSize(20).fillColor(couleurs.titre)
-         .text(pourPolice(entete.nom).toUpperCase(), { align });
+      // Le poste visé est l'information principale : plus grand que le nom.
+      const largUtile = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const ajuster = (texte, police, taille, mini) => {
+        let t = taille;
+        doc.font(police);
+        while (t > mini && doc.fontSize(t).widthOfString(texte) > largUtile) t -= 0.5;
+        return t;
+      };
+      const nomAff = pourPolice(entete.nom).toUpperCase();
+      doc.font("Helvetica-Bold").fontSize(ajuster(nomAff, "Helvetica-Bold", 16, 11)).fillColor("#444444")
+         .text(nomAff, { align });
       if (entete.poste) {
-        doc.font("Helvetica").fontSize(12).fillColor("#444444")
-           .text(pourPolice(entete.poste), { align });
+        const posteAff = pourPolice(entete.poste);
+        doc.font("Helvetica-Bold").fontSize(ajuster(posteAff, "Helvetica-Bold", 22, 12)).fillColor(couleurs.titre)
+           .text(posteAff, { align });
       }
       if (entete.contact) {
         doc.font("Helvetica").fontSize(9.5).fillColor("#444444")
@@ -229,24 +240,46 @@ function genererPDFProfessionnel(contenu, nomFichier, type, options = {}) {
 
       if (estCV && estTitreSection(ligne)) {
         doc.moveDown(0.6);
-        doc.font("Helvetica-Bold").fontSize(11.5).fillColor(couleurs.titre).text(ligne);
+        doc.font("Helvetica-Bold").fontSize(11.5 * k).fillColor(couleurs.titre).text(ligne);
         traitHorizontal(doc, couleurs.trait, 0.6);
         doc.moveDown(0.3);
         continue;
       }
 
       if (estCV && estPuce(ligne)) {
-        doc.font("Helvetica").fontSize(10.5).fillColor(couleurs.texte)
-           .text(`\u2022  ${texteSansPuce(ligne)}`, { align: "left", lineGap: 2 });
+        doc.font("Helvetica").fontSize(10.5 * k).fillColor(couleurs.texte)
+           .text(`\u2022  ${texteSansPuce(ligne)}`, { align: "left", lineGap: 2 * k });
         continue;
       }
 
       const gras = !estCV && /^objet\s*:/i.test(ligne);
       doc.font(gras ? "Helvetica-Bold" : "Helvetica")
-         .fontSize(estCV ? 10.5 : 11)
+         .fontSize(estCV ? 10.5 * k : 11)
          .fillColor(couleurs.texte)
-         .text(ligne, { align: "left", lineGap: estCV ? 2 : 3 });
+         .text(ligne, { align: "left", lineGap: estCV ? 2 * k : 3 });
     }
+    };
+
+    // Essais à blanc (rien n'est écrit sur le disque) : on garde la plus grande
+    // taille qui tient sur une seule page. Pour les lettres, rien ne change.
+    let k = 1;
+    if (estCV) {
+      for (let e = 1; e >= 0.6 - 1e-9; e -= 0.02) {
+        try {
+          const d = creerDoc();
+          let pages = 1;
+          d.on("pageAdded", () => { pages += 1; });
+          dessiner(d, e);
+          if (pages === 1) { k = e; break; }
+        } catch (_) { /* essai impossible : taille inférieure */ }
+        k = 1; // si rien ne tient : mise en page normale sur plusieurs pages
+      }
+    }
+
+    const doc = creerDoc();
+    const stream = fs.createWriteStream(filePath);
+    doc.pipe(stream);
+    dessiner(doc, k);
 
     doc.end();
     stream.on("finish", () => resolve(filePath));
