@@ -264,7 +264,7 @@ function genererPDFProfessionnel(contenu, nomFichier, type, options = {}) {
     // taille qui tient sur une seule page. Pour les lettres, rien ne change.
     let k = 1;
     if (estCV) {
-      for (let e = 1; e >= 0.6 - 1e-9; e -= 0.02) {
+      for (let e = 1; e >= 0.7 - 1e-9; e -= 0.02) {
         try {
           const d = creerDoc();
           let pages = 1;

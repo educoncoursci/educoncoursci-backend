@@ -663,12 +663,15 @@ function genererCVDesign(data, contenu, modele) {
       const nomSain = String(data?.nom || "cv").replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "") || "cv";
       const filePath = path.join(storageDir, `CV_${nomSain}_${Date.now()}.pdf`);
 
-      const optionsDoc = {
+      // Quand le contenu est réduit (échelle < 1), PDFKit compare la position du texte à la
+      // page non réduite : sans précaution il ajouterait des pages de lui-même. On désactive
+      // donc ce saut de page automatique (marge basse négative) ; c'est `assurer` qui gère.
+      const optionsPour = (e) => ({
         size: "A4",
-        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        margins: { top: 0, bottom: e < 1 ? -5000 : 0, left: 0, right: 0 },
         bufferPages: !!mep.rendreTout,
         info: { Title: `CV ${data?.nom || ""}`.trim(), Author: data?.nom || "" },
-      };
+      });
 
       const couleurs = {
         primaire: modele.couleurs?.primaire || "#3B2D5F",
@@ -705,16 +708,16 @@ function genererCVDesign(data, contenu, modele) {
       // Plus le contenu est long, plus la taille diminue, pour tenir sur une page.
       // Essais à blanc (rien n'est écrit sur le disque), du plus grand au plus petit.
       let echelle = 1;
-      const ECHELLE_MIN = 0.6;
+      const ECHELLE_MIN = 0.7;
       let tient = false;
       for (let e = 1; e >= ECHELLE_MIN - 1e-9; e -= 0.02) {
         try {
-          if (composer(new PDFDocument(optionsDoc), e) === 1) { echelle = e; tient = true; break; }
+          if (composer(new PDFDocument(optionsPour(e)), e) === 1) { echelle = e; tient = true; break; }
         } catch (_) { /* essai impossible : on passe à la taille inférieure */ }
       }
       if (!tient) echelle = 1; // contenu hors norme : mise en page normale sur plusieurs pages
 
-      const doc = new PDFDocument(optionsDoc);
+      const doc = new PDFDocument(optionsPour(echelle));
       const stream = fs.createWriteStream(filePath);
       doc.pipe(stream);
       composer(doc, echelle);
