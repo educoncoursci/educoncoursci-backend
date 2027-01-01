@@ -407,6 +407,43 @@ exports.lister = async (req, res) => {
 // ════════════════════════════════════════════════════════════
 //  GET /api/cv/commande/:id
 // ════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
+//  GET /api/cv/commande/:id/infos — informations saisies par le client pour CE CV,
+//  afin de préremplir un nouveau CV (autre offre) sans tout ressaisir.
+//  Réservé au propriétaire de la commande. Seuls les champs du formulaire CV sont
+//  renvoyés (jamais le texte rédigé, ni les données de paiement).
+// ════════════════════════════════════════════════════════════
+const texteCourt = (v, max = 4000) => (typeof v === "string" ? v.slice(0, max) : "");
+exports.infosPourReutiliser = async (req, res) => {
+  try {
+    const c = await chargerCommande(parseInt(req.params.id, 10) || 0, req.user.id);
+    if (!c) return res.status(404).json({ error: "Document introuvable." });
+    if (!TYPES_CV[c.produit_id]) return res.status(400).json({ error: "Seuls les CV peuvent être réutilisés." });
+    let d = {};
+    try { d = JSON.parse(c.donnees) || {}; } catch { d = {}; }
+    const liste = (v) => (Array.isArray(v) ? v.slice(0, MAX_LIGNES_LISTE) : []);
+    const infos = {
+      nom: texteCourt(d.nom, 200), email: texteCourt(d.email, 200), telephone: texteCourt(d.telephone, 60),
+      ville: texteCourt(d.ville, 120), pays: texteCourt(d.pays, 120), poste: texteCourt(d.poste, 200),
+      profil: texteCourt(d.profil), competences: texteCourt(d.competences), langues: texteCourt(d.langues),
+      loisirs: texteCourt(d.loisirs),
+      experiences: liste(d.experiences).map((e) => ({
+        poste: texteCourt(e?.poste, 200), entreprise: texteCourt(e?.entreprise, 200),
+        debut: texteCourt(e?.debut, 60), fin: texteCourt(e?.fin, 60), description: texteCourt(e?.description),
+      })),
+      formations: liste(d.formations).map((f) => ({
+        diplome: texteCourt(f?.diplome, 200), etablissement: texteCourt(f?.etablissement, 200),
+        annee: texteCourt(f?.annee, 60), mention: texteCourt(f?.mention, 120),
+      })),
+    };
+    if (d.photo && lirePhoto(d.photo)) infos.photo = String(d.photo).trim();
+    res.json({ infos, date: c.created_at });
+  } catch (err) {
+    console.error("Erreur infos CV :", err.message);
+    res.status(500).json({ error: "Impossible de reprendre les informations de ce CV." });
+  }
+};
+
 exports.lire = async (req, res) => {
   try {
     const c = await chargerCommande(parseInt(req.params.id, 10) || 0, req.user.id);
