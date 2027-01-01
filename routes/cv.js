@@ -30,6 +30,7 @@ router.post("/commande/pack", auth, quotaIA("cv"), commande.creerPack);
 router.get("/commande/pack/:gid", auth, commande.lirePack);
 router.post("/commande", auth, quotaIA("cv"), commande.creer);
 router.get("/commande", auth, commande.lister);
+router.get("/commande/:id/infos", auth, commande.infosPourReutiliser);
 router.get("/commande/:id", auth, commande.lire);
 router.post("/commande/:id/payer", auth, exigerEmailVerifie, commande.payer);
 router.get("/commande/:id/pdf", auth, commande.telechargerPDF);
